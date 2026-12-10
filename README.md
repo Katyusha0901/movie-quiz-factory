@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [Movie quiz factory](http://127.0.0.1:5173) to see the backend connection status. Express listens on `127.0.0.1:3000`, and Vite forwards requests under `/api` to Express. `GET /api/health` returns HTTP 200 with `{"status":"ok"}`.
+Open [Movie quiz factory](http://127.0.0.1:5173) to browse the weekly trending movies in Discover. Express listens on `127.0.0.1:3000`, and Vite forwards requests under `/api` to Express. `GET /api/health` returns HTTP 200 with `{"status":"ok"}`.
 
 The backend loads `server/.env` if the file exists. Use `server/.env.example` as the template and keep real keys in `server/.env`. The health check works with the API keys left empty.
 
