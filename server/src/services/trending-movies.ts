@@ -1,6 +1,8 @@
 import {
+  buildImageUrl,
   fetchWeeklyTrendingMovies,
   getImageConfiguration,
+  isReleaseDate,
   TmdbError,
 } from "./tmdb.ts";
 import type {
@@ -9,20 +11,6 @@ import type {
 } from "../types/trending-movie.ts";
 
 const sourceUrl = "https://www.themoviedb.org/movie/";
-
-function isReleaseDate(value: unknown): value is string {
-  if (typeof value !== "string" || value.length !== 10) {
-    return false;
-  }
-
-  const date = new Date(`${value}T00:00:00.000Z`);
-
-  if (Number.isNaN(date.getTime())) {
-    return false;
-  }
-
-  return date.getUTCFullYear() > 0 && date.toISOString().slice(0, 10) === value;
-}
 
 function readReleasedMovie(movie: Record<string, unknown>, today: string) {
   const { adult, release_date: releaseDate } = movie;
@@ -67,18 +55,6 @@ function readReleasedMovie(movie: Record<string, unknown>, today: string) {
     posterPath: movie.poster_path,
     backdropPath: movie.backdrop_path,
   };
-}
-
-function buildImageUrl(
-  baseUrl: string,
-  size: string,
-  path: unknown,
-): string | null {
-  if (typeof path !== "string" || !path.startsWith("/") || path.length <= 1) {
-    return null;
-  }
-
-  return `${baseUrl}${size}${path}`;
 }
 
 export async function listTrendingMovies(): Promise<TrendingMoviesResponse> {

@@ -2,6 +2,9 @@ const apiBaseUrl = 'https://api.themoviedb.org/3';
 const requestTimeoutMs = 8000;
 
 export type TmdbErrorCode =
+  | 'MOVIE_NOT_FOUND'
+  | 'MOVIE_NOT_RELEASED'
+  | 'MOVIE_ADULT'
   | 'TMDB_NOT_CONFIGURED'
   | 'TMDB_AUTH_ERROR'
   | 'TMDB_RATE_LIMITED'
@@ -19,26 +22,50 @@ export class TmdbError extends Error {
   }
 }
 
-interface ImageConfiguration {
+export interface ImageConfiguration {
   baseUrl: string;
   posterSize: string;
   backdropSize: string;
+  profileSize: string | null;
+  logoSize: string | null;
+  originalLogoSize: string | null;
 }
 
 let imageConfiguration: Promise<ImageConfiguration> | undefined;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function getHttpErrorCode(status: number): TmdbErrorCode {
+export function isReleaseDate(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length !== 10) return false;
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return false;
+
+  return date.getUTCFullYear() > 0 && date.toISOString().slice(0, 10) === value;
+}
+
+export function buildImageUrl(baseUrl: string, size: string | null, path: unknown): string | null {
+  if (!size || typeof path !== 'string' || !path.startsWith('/') || path.length <= 1) {
+    return null;
+  }
+
+  return `${baseUrl}${size}${path}`;
+}
+
+function getHttpErrorCode(status: number, notFoundCode: TmdbErrorCode): TmdbErrorCode {
+  if (status === 404) return notFoundCode;
   if (status === 401 || status === 403) return 'TMDB_AUTH_ERROR';
   if (status === 429) return 'TMDB_RATE_LIMITED';
   if (status >= 500) return 'TMDB_UNAVAILABLE';
   return 'TMDB_INVALID_RESPONSE';
 }
 
-async function requestTmdb(path: string): Promise<unknown> {
+async function requestTmdb(
+  path: string,
+  notFoundCode: TmdbErrorCode = 'TMDB_INVALID_RESPONSE',
+): Promise<unknown> {
   const token = process.env.TMDB_ACCESS_TOKEN?.trim();
   if (!token) throw new TmdbError('TMDB_NOT_CONFIGURED');
 
@@ -53,7 +80,7 @@ async function requestTmdb(path: string): Promise<unknown> {
 
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
-      throw new TmdbError(getHttpErrorCode(response.status));
+      throw new TmdbError(getHttpErrorCode(response.status, notFoundCode));
     }
 
     return await response.json();
@@ -75,6 +102,19 @@ export async function fetchWeeklyTrendingMovies(): Promise<Record<string, unknow
   return data.results;
 }
 
+export async function fetchMovieDetails(id: number): Promise<Record<string, unknown>> {
+  const data = await requestTmdb(
+    `/movie/${id}?language=en-US&append_to_response=credits,images,keywords&include_image_language=en,null`,
+    'MOVIE_NOT_FOUND',
+  );
+
+  if (!isRecord(data) || data.id !== id) {
+    throw new TmdbError('TMDB_INVALID_RESPONSE');
+  }
+
+  return data;
+}
+
 function selectImageSize(sizes: unknown, preferred: string): string | undefined {
   if (!Array.isArray(sizes)) return undefined;
 
@@ -90,7 +130,7 @@ async function fetchImageConfiguration(): Promise<ImageConfiguration> {
     throw new TmdbError('TMDB_INVALID_RESPONSE');
   }
 
-  const { secure_base_url, poster_sizes, backdrop_sizes } = data.images;
+  const { secure_base_url, poster_sizes, backdrop_sizes, profile_sizes, logo_sizes } = data.images;
   const baseUrl = typeof secure_base_url === 'string' ? URL.parse(secure_base_url) : null;
   const posterSize = selectImageSize(poster_sizes, 'w500');
   const backdropSize = selectImageSize(backdrop_sizes, 'w780');
@@ -100,7 +140,14 @@ async function fetchImageConfiguration(): Promise<ImageConfiguration> {
     throw new TmdbError('TMDB_INVALID_RESPONSE');
   }
 
-  return { baseUrl: `${baseUrl.href.replace(/\/+$/, '')}/`, posterSize, backdropSize };
+  return {
+    baseUrl: `${baseUrl.href.replace(/\/+$/, '')}/`,
+    posterSize,
+    backdropSize,
+    profileSize: selectImageSize(profile_sizes, 'w185') ?? null,
+    logoSize: selectImageSize(logo_sizes, 'w185') ?? null,
+    originalLogoSize: Array.isArray(logo_sizes) && logo_sizes.includes('original') ? 'original' : null,
+  };
 }
 
 export function getImageConfiguration(): Promise<ImageConfiguration> {
