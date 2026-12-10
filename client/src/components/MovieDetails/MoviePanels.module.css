@@ -1,0 +1,166 @@
+.panelStack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.section {
+  min-width: 0;
+  padding: clamp(1rem, 2.8vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+}
+
+.section h2 {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.sectionHeader,
+.headingGroup {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+
+.sectionHeader {
+  justify-content: space-between;
+}
+
+.count,
+.description,
+.empty {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.description {
+  margin-top: var(--space-2);
+}
+
+.empty {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+}
+
+.source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 1.75rem;
+  width: fit-content;
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-underline-offset: 0.18em;
+}
+
+.source svg {
+  flex-shrink: 0;
+}
+
+.source:hover {
+  color: var(--color-accent-hover);
+}
+
+.facts,
+.creditGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.facts div {
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  overflow-wrap: anywhere;
+}
+
+.facts dt {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.facts dd {
+  margin-top: var(--space-1);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.creditGrid {
+  padding: 0;
+  margin-bottom: 0;
+  list-style: none;
+}
+
+.creditCard {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.profilePhoto,
+.companyLogo {
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-muted-surface);
+}
+
+.profilePhoto {
+  width: 3rem;
+  aspect-ratio: 2 / 3;
+}
+
+.companyLogo {
+  width: 3.5rem;
+  aspect-ratio: 1;
+  padding: var(--space-1);
+}
+
+.creditInfo {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.creditInfo h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.creditInfo p {
+  margin-top: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keywords li {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-background);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

@@ -37,6 +37,8 @@ Error responses contain `error.code` and `error.message`.
 
 ### Movie details
 
+Select **Explore movie** on Discover or open `/movies/:id` in the client. The movie page loads the source materials once and provides Overview, Cast, Crew, Production, Gallery, and Keywords tabs. The gallery opens larger previews and the page links directly to the relevant TMDB sources.
+
 Use a positive 32-bit TMDB movie ID to request the source materials for a released film.
 
 ```sh
