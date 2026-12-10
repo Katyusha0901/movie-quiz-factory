@@ -61,6 +61,20 @@ The route also returns the TMDB errors above.
 | 404 | `MOVIE_NOT_FOUND` |
 | 422 | `MOVIE_NOT_RELEASED` |
 
+### Quiz material preparation
+
+`buildQuizMaterials` in `server/src/services/quiz-materials.ts` takes a `MovieDetailsResponse` and builds the backend registry of facts and media. It keeps the original source links, the fetch timestamp, stable fact and media IDs, and the links from each image to its supporting facts. One portrait can reference both cast and crew credits for the same person. The media registry contains available portraits and company logos. Keywords remain a separate list for thematic context.
+
+`buildGenerationInput` projects that registry into a compact input for future Gemini use. It keeps the movie identity, fact values and IDs, media descriptions and their fact IDs, and keywords. The backend registry supplies image URLs and source links when those IDs are resolved. Both functions operate on data already available in memory.
+
+## Gemini
+
+Set `GEMINI_API_KEY` in `server/.env` for structured generation. `GEMINI_MODEL` accepts a bare model ID and defaults to `gemini-3.5-flash-lite`. The key is read when the Gemini service is called.
+
+`generateStructuredContent` in `server/src/services/gemini.ts` accepts a text prompt and a JSON schema, with an optional system instruction, output token limit, and abort signal. It posts one text request to Gemini's REST `generateContent` method using Node.js `fetch`, with the API key in the `x-goog-api-key` header. The service passes the schema through and uses a 120-second timeout.
+
+The result contains parsed JSON as `unknown` and metadata for the model, token counts when provided, and request duration. Callers validate the application-specific shape. Failures throw a `GeminiError` with a stable code and, when available, an HTTP status or recognized completion reason.
+
 ## Checks and builds
 
 | Command | Purpose |
