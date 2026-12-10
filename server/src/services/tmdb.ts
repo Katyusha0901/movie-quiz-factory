@@ -1,0 +1,113 @@
+const apiBaseUrl = 'https://api.themoviedb.org/3';
+const requestTimeoutMs = 8000;
+
+export type TmdbErrorCode =
+  | 'TMDB_NOT_CONFIGURED'
+  | 'TMDB_AUTH_ERROR'
+  | 'TMDB_RATE_LIMITED'
+  | 'TMDB_UNAVAILABLE'
+  | 'TMDB_TIMEOUT'
+  | 'TMDB_INVALID_RESPONSE';
+
+export class TmdbError extends Error {
+  readonly code: TmdbErrorCode;
+
+  constructor(code: TmdbErrorCode) {
+    super(code);
+    this.name = 'TmdbError';
+    this.code = code;
+  }
+}
+
+interface ImageConfiguration {
+  baseUrl: string;
+  posterSize: string;
+  backdropSize: string;
+}
+
+let imageConfiguration: Promise<ImageConfiguration> | undefined;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function getHttpErrorCode(status: number): TmdbErrorCode {
+  if (status === 401 || status === 403) return 'TMDB_AUTH_ERROR';
+  if (status === 429) return 'TMDB_RATE_LIMITED';
+  if (status >= 500) return 'TMDB_UNAVAILABLE';
+  return 'TMDB_INVALID_RESPONSE';
+}
+
+async function requestTmdb(path: string): Promise<unknown> {
+  const token = process.env.TMDB_ACCESS_TOKEN?.trim();
+  if (!token) throw new TmdbError('TMDB_NOT_CONFIGURED');
+
+  const signal = AbortSignal.timeout(requestTimeoutMs);
+
+  try {
+    const response = await fetch(`${apiBaseUrl}${path}`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      redirect: 'error',
+      signal,
+    });
+
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new TmdbError(getHttpErrorCode(response.status));
+    }
+
+    return await response.json();
+  } catch (error) {
+    if (error instanceof TmdbError) throw error;
+    if (signal.aborted) throw new TmdbError('TMDB_TIMEOUT');
+    if (error instanceof SyntaxError) throw new TmdbError('TMDB_INVALID_RESPONSE');
+    throw new TmdbError('TMDB_UNAVAILABLE');
+  }
+}
+
+export async function fetchWeeklyTrendingMovies(): Promise<Record<string, unknown>[]> {
+  const data = await requestTmdb('/trending/movie/week?language=en-US&page=1');
+
+  if (!isRecord(data) || !Array.isArray(data.results) || !data.results.every(isRecord)) {
+    throw new TmdbError('TMDB_INVALID_RESPONSE');
+  }
+
+  return data.results;
+}
+
+function selectImageSize(sizes: unknown, preferred: string): string | undefined {
+  if (!Array.isArray(sizes)) return undefined;
+
+  const supportedSizes = sizes.filter(
+    (size): size is string => typeof size === 'string' && /^(?:[wh][1-9]\d*|original)$/.test(size),
+  );
+  return supportedSizes.find(size => size === preferred) ?? supportedSizes[0];
+}
+
+async function fetchImageConfiguration(): Promise<ImageConfiguration> {
+  const data = await requestTmdb('/configuration');
+  if (!isRecord(data) || !isRecord(data.images)) {
+    throw new TmdbError('TMDB_INVALID_RESPONSE');
+  }
+
+  const { secure_base_url, poster_sizes, backdrop_sizes } = data.images;
+  const baseUrl = typeof secure_base_url === 'string' ? URL.parse(secure_base_url) : null;
+  const posterSize = selectImageSize(poster_sizes, 'w500');
+  const backdropSize = selectImageSize(backdrop_sizes, 'w780');
+
+  if (!baseUrl || baseUrl.protocol !== 'https:' || baseUrl.username || baseUrl.password
+    || baseUrl.search || baseUrl.hash || !posterSize || !backdropSize) {
+    throw new TmdbError('TMDB_INVALID_RESPONSE');
+  }
+
+  return { baseUrl: `${baseUrl.href.replace(/\/+$/, '')}/`, posterSize, backdropSize };
+}
+
+export function getImageConfiguration(): Promise<ImageConfiguration> {
+  imageConfiguration ??= fetchImageConfiguration().catch((error: unknown) => {
+    imageConfiguration = undefined;
+    throw error;
+  });
+
+  return imageConfiguration;
+}
