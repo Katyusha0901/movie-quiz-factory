@@ -1,15 +1,6 @@
 import { Link } from 'react-router';
 import styles from './SimplePage.module.css';
 
-export function MyQuizzesPage() {
-  return (
-    <section className={styles.page}>
-      <h1>My Quizzes</h1>
-      <p>Quiz management is coming soon.</p>
-    </section>
-  );
-}
-
 export function PlayPage() {
   return (
     <section className={styles.page}>

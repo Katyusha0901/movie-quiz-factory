@@ -17,6 +17,10 @@ import simpleStyles from './SimplePage.module.css';
 
 const tabs = ['Overview', 'Cast', 'Crew', 'Production', 'Gallery', 'Keywords'] as const;
 type MovieTab = typeof tabs[number];
+const generationErrorTitles = {
+  request: 'Couldn’t generate quizzes',
+  storage: 'Couldn’t save generated quizzes',
+};
 
 function describeError(error: MovieDetailsRequestError) {
   switch (error.code) {
@@ -70,7 +74,7 @@ function MovieMaterials({ data }: { data: MovieDetailsResponse }) {
   const [activeTab, setActiveTab] = useState<MovieTab>('Overview');
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const { movie, cast, crew, companies, images, keywords } = data;
-  const { result, isGenerating, error, generate } = useQuizGeneration(movie.id);
+  const { quizzes, generation, isGenerating, error, storageError, generate, retry } = useQuizGeneration(movie.id);
   const panels = {
     Overview: <MovieOverview movie={movie} />,
     Cast: <MovieCredits kind="cast" people={cast} creditsSourceUrl={movie.creditsSourceUrl} />,
@@ -103,20 +107,22 @@ function MovieMaterials({ data }: { data: MovieDetailsResponse }) {
 
   return (
     <>
-      <MovieHero movie={movie} isGenerating={isGenerating} hasQuizzes={result !== null} onGenerate={generate} />
-      {error && (
+      <MovieHero movie={movie} isGenerating={isGenerating} hasQuizzes={quizzes.length > 0} onGenerate={generate} />
+      {(error || storageError) && (
         <div className={styles.generationError}>
           <CircleAlert size={20} aria-hidden="true" />
           <div role="alert">
-            <p><strong>Couldn’t generate quizzes</strong></p>
-            <p>{error}</p>
+            <p><strong>{error ? generationErrorTitles[error.kind] : 'Couldn’t load saved quizzes'}</strong></p>
+            <p>{error?.message ?? storageError}</p>
           </div>
-          <button type="button" className={styles.retry} onClick={generate}>
-            <RefreshCw size={15} aria-hidden="true" /> Retry
-          </button>
+          {error && (
+            <button type="button" className={styles.retry} onClick={retry}>
+              <RefreshCw size={15} aria-hidden="true" /> {error.kind === 'storage' ? 'Retry Save' : 'Retry'}
+            </button>
+          )}
         </div>
       )}
-      {result && <GeneratedQuizzes quizzes={result.quizzes} />}
+      {quizzes.length > 0 && <GeneratedQuizzes quizzes={quizzes} generation={generation} />}
       <div className={styles.tabList} role="tablist" aria-label="Movie materials">
         {tabs.map((tab, index) => (
           <button

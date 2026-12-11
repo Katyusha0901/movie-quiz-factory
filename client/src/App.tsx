@@ -1,22 +1,32 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { Layout } from './components/Layout';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { MovieDetailsPage } from './pages/MovieDetailsPage';
-import { MyQuizzesPage, NotFoundPage, PlayPage } from './pages/PlaceholderPages';
+import { MyQuizzesPage } from './pages/MyQuizzesPage';
+import { NotFoundPage, PlayPage } from './pages/PlaceholderPages';
+import { QuizEditorPage } from './pages/QuizEditorPage';
+import { QuizLibraryProvider } from './storage/QuizLibraryContext';
+
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Navigate to="/discover" replace /> },
+      { path: 'discover', element: <DiscoverPage /> },
+      { path: 'my-quizzes', element: <MyQuizzesPage /> },
+      { path: 'play', element: <PlayPage /> },
+      { path: 'movies/:id', element: <MovieDetailsPage /> },
+      { path: 'quizzes/:quizId/edit', element: <QuizEditorPage /> },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]);
 
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<Navigate to="/discover" replace />} />
-          <Route path="discover" element={<DiscoverPage />} />
-          <Route path="my-quizzes" element={<MyQuizzesPage />} />
-          <Route path="play" element={<PlayPage />} />
-          <Route path="movies/:id" element={<MovieDetailsPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <QuizLibraryProvider>
+      <RouterProvider router={router} />
+    </QuizLibraryProvider>
   );
 }

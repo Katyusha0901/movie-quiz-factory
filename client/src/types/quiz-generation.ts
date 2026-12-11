@@ -85,3 +85,13 @@ export interface QuizGenerationResponse {
   quizzes: Quiz[];
   metadata: QuizGenerationMetadata;
 }
+
+const difficultyLabels: Record<QuizDifficulty, string> = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+};
+
+export function getQuizDifficultyLabel(questions: QuizQuestion[]): string {
+  return [...new Set(questions.map(question => difficultyLabels[question.difficulty]))].join(' / ');
+}

@@ -4,6 +4,7 @@ import styles from './Header.module.css';
 
 export function Header() {
   const isMovieDetails = useMatch('/movies/:id') !== null;
+  const isQuizEditor = useMatch('/quizzes/:quizId/edit') !== null;
 
   return (
     <header className={styles.header}>
@@ -19,7 +20,7 @@ export function Header() {
           <NavLink to="/discover" data-current-section={isMovieDetails || undefined}>
             Discover
           </NavLink>
-          <NavLink to="/my-quizzes">My Quizzes</NavLink>
+          <NavLink to="/my-quizzes" data-current-section={isQuizEditor || undefined}>My Quizzes</NavLink>
           <NavLink to="/play">Play</NavLink>
         </nav>
       </div>

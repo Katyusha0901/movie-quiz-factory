@@ -1,5 +1,6 @@
 import { Banknote, BookOpen, Camera, Clapperboard, ListChecks, Users } from 'lucide-react';
-import type { Quiz, QuizDifficulty } from '../types/quiz-generation';
+import { Link } from 'react-router';
+import { getQuizDifficultyLabel, type Quiz } from '../types/quiz-generation';
 import styles from './QuizCard.module.css';
 
 const categoryIcons = new Map<string, typeof ListChecks>([
@@ -10,19 +11,13 @@ const categoryIcons = new Map<string, typeof ListChecks>([
   ['Story & Character Details', BookOpen],
 ]);
 
-const difficultyLabels: Record<QuizDifficulty, string> = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
-};
+const updatedDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' });
 
-export function QuizCard({ quiz }: { quiz: Quiz }) {
+export function QuizCard({ quiz, onDelete }: { quiz: Quiz; onDelete?: (quiz: Quiz) => void }) {
   const imageCount = quiz.questions.filter(question => question.type === 'image').length;
   const textCount = quiz.questions.length - imageCount;
-  const difficulties = new Set(quiz.questions.map(question => difficultyLabels[question.difficulty]));
-  const difficulty = [...difficulties].join(' / ');
+  const difficulty = getQuizDifficultyLabel(quiz.questions);
   const Icon = categoryIcons.get(quiz.category) ?? ListChecks;
-  const editNoteId = `edit-quiz-${quiz.id}`;
 
   return (
     <article className={styles.card}>
@@ -45,9 +40,14 @@ export function QuizCard({ quiz }: { quiz: Quiz }) {
       </dl>
 
       <div className={styles.actions}>
-        <button type="button" disabled aria-describedby={editNoteId}>Edit Quiz</button>
-        <span id={editNoteId}>Editing is coming soon.</span>
+        <Link className={styles.edit} to={`/quizzes/${encodeURIComponent(quiz.id)}/edit`}>Edit Quiz</Link>
+        {onDelete && (
+          <button type="button" className={styles.delete} onClick={() => onDelete(quiz)}>Delete Quiz</button>
+        )}
       </div>
+      <p className={styles.updated}>
+        Last edited <time dateTime={quiz.updatedAt}>{updatedDate.format(new Date(quiz.updatedAt))}</time>
+      </p>
     </article>
   );
 }
