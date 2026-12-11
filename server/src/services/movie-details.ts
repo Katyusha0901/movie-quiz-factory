@@ -307,11 +307,13 @@ function selectGallery(
   return [...selected.values()];
 }
 
-export async function getMovieDetails(id: number): Promise<MovieDetailsResponse> {
-  const tmdbMovie = await fetchMovieDetails(id);
+export async function getMovieDetails(id: number, signal?: AbortSignal): Promise<MovieDetailsResponse> {
+  const tmdbMovie = await fetchMovieDetails(id, signal);
+  signal?.throwIfAborted();
   const fetchedAt = new Date().toISOString();
   const movie = parseReleasedMovie(tmdbMovie, id, fetchedAt.slice(0, 10));
   const config = await getImageConfiguration();
+  signal?.throwIfAborted();
   const { baseUrl, posterSize, backdropSize } = config;
   const credits = isRecord(tmdbMovie.credits) ? tmdbMovie.credits : {};
   const keywords = isRecord(tmdbMovie.keywords) ? tmdbMovie.keywords : {};

@@ -1,3 +1,4 @@
+import type { GroqQuestion, QuestionSeedGroup } from '../types/question-seed.ts';
 import type { QuizFactId, QuizMaterials, QuizMedia } from '../types/quiz-materials.ts';
 import {
   DEFAULT_QUIZ_GENERATION_SETTINGS,
@@ -6,6 +7,7 @@ import {
   GENERATED_QUESTION_FIELDS,
   GENERATED_QUIZ_FIELDS,
   hasValidDifficultyDistribution,
+  normalizeQuizText,
   QUESTION_TYPES,
   QUIZ_GENERATION_RULES,
   type Difficulty,
@@ -31,7 +33,6 @@ export interface QuizValidationIssue {
     | 'INVALID_QUESTION_COUNT'
     | 'INVALID_QUESTION'
     | 'INVALID_QUESTION_TYPE'
-    | 'DUPLICATE_QUESTION'
     | 'INVALID_OPTIONS'
     | 'INVALID_OPTION_COUNT'
     | 'DUPLICATE_OPTION'
@@ -45,9 +46,16 @@ export interface QuizValidationIssue {
     | 'UNKNOWN_FACT_ID'
     | 'INVALID_IMAGE_ID'
     | 'UNKNOWN_IMAGE_ID'
-    | 'IMAGE_FACT_MISMATCH';
+    | 'IMAGE_FACT_MISMATCH'
+    | 'INVALID_QUESTION_ID'
+    | 'UNKNOWN_QUESTION_ID'
+    | 'DUPLICATE_QUESTION_ID'
+    | 'MISSING_QUESTION_ID'
+    | 'INCORRECT_SEEDED_ANSWER'
+    | 'EXCLUDED_ANSWER_OPTION';
   message: string;
   path: string;
+  questionId?: number;
 }
 
 export type QuizValidationResult =
@@ -63,7 +71,6 @@ interface ValidationContext {
   media: ReadonlyMap<string, QuizMedia>;
   titles: Set<string>;
   categories: Set<string>;
-  questionTexts: Set<string>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,7 +102,7 @@ function readText(value: unknown, path: string, report: ReportIssue): string | u
 }
 
 function seenText(value: string, seen: Set<string>): boolean {
-  const normalized = value.trim().toLowerCase().replace(/\s+/g, ' ');
+  const normalized = normalizeQuizText(value);
   if (seen.has(normalized)) {
     return true;
   }
@@ -109,11 +116,8 @@ function checkFields(
   path: string,
   report: ReportIssue,
 ) {
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) {
-      const fieldPath = path ? `${path}.${key}` : key;
-      report('UNEXPECTED_FIELD', fieldPath, 'This field is outside the generated quiz response contract.');
-    }
+  if (Object.keys(value).some(key => !allowed.includes(key))) {
+    report('UNEXPECTED_FIELD', path || '$', 'This object contains a field outside the generated quiz response contract.');
   }
 }
 
@@ -214,10 +218,6 @@ function readQuestion(value: unknown, path: string, context: ValidationContext):
   checkFields(value, GENERATED_QUESTION_FIELDS, path, report);
 
   const question = readText(value.question, `${path}.question`, report);
-  if (question && seenText(question, context.questionTexts)) {
-    report('DUPLICATE_QUESTION', `${path}.question`, 'Question wording is already used in this batch.');
-  }
-
   const options = readOptions(value.options, `${path}.options`, report);
   const maxIndex = QUIZ_GENERATION_RULES.optionsPerQuestion - 1;
   const index = value.correctAnswerIndex;
@@ -362,7 +362,6 @@ export function validateGeneratedQuizzes(
     media: new Map(materials.media.map(image => [image.id, image])),
     titles: new Set(),
     categories: new Set(),
-    questionTexts: new Set(),
   };
   const quizzes: GeneratedQuiz[] = [];
   for (const [index, rawQuiz] of response.quizzes.entries()) {
@@ -376,4 +375,76 @@ export function validateGeneratedQuizzes(
     return { valid: false, issues };
   }
   return { valid: true, data: { quizzes } };
+}
+
+export function validateGroqQuestions(
+  response: unknown,
+  groups: readonly QuestionSeedGroup[],
+): { valid: true; data: ReadonlyMap<number, GroqQuestion> } | { valid: false; issues: QuizValidationIssue[] } {
+  const issues: QuizValidationIssue[] = [];
+  const report: ReportIssue = (code, path, message) => { issues.push({ code, path, message }); };
+  if (!isRecord(response) || !isUnknownArray(response.questions)) {
+    report('INVALID_RESPONSE', '$', 'Expected an object containing a questions array.');
+    return { valid: false, issues };
+  }
+  checkFields(response, ['questions'], '', report);
+  const seeds = new Map(groups.flatMap(group => group.questions.map(seed => [seed.id, seed] as const)));
+  const { quizCount, questionsPerQuiz } = QUIZ_GENERATION_RULES;
+  const expectedCount = quizCount * questionsPerQuiz;
+  if (response.questions.length !== expectedCount || seeds.size !== expectedCount) {
+    report('INVALID_QUESTION_COUNT', 'questions', `Expected exactly ${expectedCount} questions and matching seeds.`);
+  }
+
+  const result = new Map<number, GroqQuestion>();
+  const received = new Set<number>();
+  for (const [index, entry] of response.questions.entries()) {
+    const path = `questions[${index}]`;
+    if (!isRecord(entry)) {
+      report('INVALID_QUESTION', path, 'Expected a question object.');
+      continue;
+    }
+    const id = entry.id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id)) {
+      report('INVALID_QUESTION_ID', path + '.id', 'Expected an integer question ID.');
+      continue;
+    }
+    const reportQuestion: ReportIssue = (code, field, message) => {
+      issues.push({ code, path: field, message, questionId: id });
+    };
+    checkFields(entry, ['id', 'question', 'options'], path, reportQuestion);
+    if (received.has(id)) {
+      reportQuestion('DUPLICATE_QUESTION_ID', path + '.id', 'Question ID was repeated.');
+    }
+    received.add(id);
+    const seed = seeds.get(id);
+    if (!seed) {
+      reportQuestion('UNKNOWN_QUESTION_ID', path + '.id', 'Question ID is not in the supplied seeds.');
+      continue;
+    }
+
+    const question = readText(entry.question, path + '.question', reportQuestion);
+    const options = readOptions(entry.options, path + '.options', reportQuestion);
+    if (!options || !question) {
+      continue;
+    }
+    if (options.filter(option => option === seed.correctAnswer).length !== 1) {
+      reportQuestion('INCORRECT_SEEDED_ANSWER', path + '.options', 'The exact seeded correct answer must appear once.');
+    }
+    const excluded = new Set(seed.excludedAnswers?.map(normalizeQuizText));
+    for (const [optionIndex, option] of options.entries()) {
+      if (option !== seed.correctAnswer && excluded.has(normalizeQuizText(option))) {
+        reportQuestion('EXCLUDED_ANSWER_OPTION', `${path}.options[${optionIndex}]`, 'An excluded answer was used as an option.');
+      }
+    }
+    result.set(id, { id, question, options });
+  }
+
+  for (const id of seeds.keys()) {
+    if (!received.has(id)) {
+      issues.push({
+        code: 'MISSING_QUESTION_ID', path: 'questions', message: 'A supplied question ID is missing.', questionId: id,
+      });
+    }
+  }
+  return issues.length ? { valid: false, issues } : { valid: true, data: result };
 }

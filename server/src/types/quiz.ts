@@ -1,3 +1,4 @@
+import type { GroqStructuredResult } from '../services/groq.ts';
 import type { GenerationMedia, QuizFact, QuizFactId, QuizMedia } from './quiz-materials.ts';
 
 export const QUESTION_TYPES = ['text', 'image'] as const;
@@ -6,6 +7,10 @@ export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
 export type QuestionType = typeof QUESTION_TYPES[number];
 export type Difficulty = typeof DIFFICULTIES[number];
 export type QuizStatus = 'draft' | 'ready';
+
+export function normalizeQuizText(value: string): string {
+  return value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+}
 
 export const QUIZ_GENERATION_RULES = {
   quizCount: 5,
@@ -87,4 +92,17 @@ export interface Quiz extends Omit<GeneratedQuiz, 'questions'> {
   createdAt: string;
   updatedAt: string;
   questions: QuizQuestion[];
+}
+
+export interface QuizGenerationResponse {
+  movieId: number;
+  movieTitle: string;
+  generatedAt: string;
+  settings: QuizGenerationSettings;
+  quizzes: Quiz[];
+  metadata: Omit<GroqStructuredResult['metadata'], 'durationMs'> & {
+    provider: 'groq';
+    groqDurationMs: number;
+    totalDurationMs: number;
+  };
 }

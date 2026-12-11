@@ -65,7 +65,7 @@ The route also returns the TMDB errors above.
 
 `buildQuizMaterials` in `server/src/services/quiz-materials.ts` takes a `MovieDetailsResponse` and builds the backend registry of facts and media. It keeps the original source links, the fetch timestamp, stable fact and media IDs, and the links from each image to its supporting facts. One portrait can reference both cast and crew credits for the same person. The media registry contains available portraits and company logos. Keywords remain a separate list for thematic context.
 
-`buildGenerationInput` projects that registry into a compact input for future Gemini use. It keeps the movie identity, fact values and IDs, media descriptions and their fact IDs, and keywords. The backend registry supplies image URLs and source links when those IDs are resolved. Both functions operate on data already available in memory.
+`buildGenerationInput` projects the registry into the original Gemini input. The Groq workflow uses a separate projection of the question seeds. Both functions operate on data already available in memory.
 
 ## Gemini
 
@@ -75,15 +75,33 @@ Set `GEMINI_API_KEY` in `server/.env` for structured generation. `GEMINI_MODEL` 
 
 The result contains parsed JSON as `unknown` and metadata for the model, token counts when provided, and request duration. Callers validate the application-specific shape. Failures throw a `GeminiError` with a stable code and, when available, an HTTP status or recognized completion reason.
 
-### Quiz generation rules and validation
+### Original Gemini prompt and validation
 
 `server/src/types/quiz.ts` separates the generated response from the application’s quiz and question models. The application models have identifiers, timestamps, draft or ready status, and snapshots of supporting facts and image data for later review.
 
 `buildQuizGenerationPrompt` in `server/src/prompts/quiz-generation.ts` returns the prompt, system instruction, and JSON schema for one batch of five English quizzes. Each quiz has six questions with four options, one correct answer, and at least one text and one visual question. The default mix is two easy, two medium, and two hard questions per quiz. Both the prompt builder and validator accept a different mix of nonnegative integers that total six.
 
-`validateGeneratedQuizzes` in `server/src/services/quiz-validation.ts` accepts an unknown response and the full movie materials. It checks the shape, counts, difficulty mix, normalized uniqueness, and exact fact and image references. An image question must cite at least one fact linked to its image. Success contains a typed response. Failure contains English messages with stable codes and paths to the affected fields.
+`validateGeneratedQuizzes` in `server/src/services/quiz-validation.ts` accepts an unknown response and the full movie materials. It checks the shape, counts, difficulty mix, distinct quiz titles, categories and answer options, and exact fact and image references. An image question must cite at least one fact linked to its image. Success contains a typed response. Failure contains English messages with stable codes and paths to the affected fields.
 
-The prompt addresses factual correctness, semantic uniqueness, thematic fit, distractor quality, and whether answering a visual question requires its image. These checks belong to the editor’s review. A future generation service will use the application model’s `draft` status for batches awaiting review.
+The prompt addresses factual correctness, semantic uniqueness, thematic fit, distractor quality, and whether answering a visual question requires its image. These checks belong to the editor’s review.
+
+## Generate movie quiz drafts with Groq
+
+Set `GROQ_API_KEY` in `server/.env` and restart the backend. `GROQ_MODEL` defaults to `openai/gpt-oss-120b`. The quiz generation endpoint uses Groq with strict Structured Outputs and low reasoning effort. Provider credentials stay on the server.
+
+Send a POST with the movie ID in the path. The backend obtains the movie details and prepares the quiz materials once. All 30 questions default to `easy`.
+
+```sh
+curl -X POST http://127.0.0.1:3000/api/movies/1368337/quizzes
+```
+
+The five templates in `server/src/templates/quiz-templates.ts` select facts, exact answers, exclusions, and linked portraits. They use fallback topics when data is missing and reject movies with too little material. The server sends the title, categories, and compact seeds in one Groq request. Groq returns only question IDs, wording, and options.
+
+The server checks the response shape, question IDs, nonempty question text, four unique nonempty options, the exact seeded answer, and excluded options. It preserves the generated text and shuffles the option order. Before returning the drafts, it creates explanations from the seeded facts, restores sources and images, and checks the batch counts, question types, difficulty levels, answer indices, and fact and image links. The editor reviews the wording, factual accuracy, and quality of the options before marking a quiz ready.
+
+HTTP 200 contains `movieId`, `movieTitle`, `generatedAt`, `settings`, and five `quizzes` with status `draft`. The response includes supporting fact and image snapshots. The `metadata` object includes the provider, model, available token counts and rate-limit headers, `requestBytes`, `groqDurationMs`, and `totalDurationMs`. Drafts are returned in the response.
+
+Generation errors include `error.code`, `error.message`, and `error.stage` when available. Missing materials use HTTP 422. Invalid generated content uses HTTP 502 and can include `error.issues` with validation codes, messages, paths, and question IDs. Provider unavailability and rate limits use HTTP 503. A rate-limit response passes along a valid Groq `Retry-After` header when available. Timeouts use HTTP 504. A client disconnect cancels pending upstream work where possible.
 
 ## Checks and builds
 

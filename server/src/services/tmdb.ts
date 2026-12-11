@@ -65,17 +65,20 @@ function getHttpErrorCode(status: number, notFoundCode: TmdbErrorCode): TmdbErro
 async function requestTmdb(
   path: string,
   notFoundCode: TmdbErrorCode = 'TMDB_INVALID_RESPONSE',
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const token = process.env.TMDB_ACCESS_TOKEN?.trim();
   if (!token) throw new TmdbError('TMDB_NOT_CONFIGURED');
 
-  const signal = AbortSignal.timeout(requestTimeoutMs);
+  const timeout = AbortSignal.timeout(requestTimeoutMs);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
   try {
+    requestSignal.throwIfAborted();
     const response = await fetch(`${apiBaseUrl}${path}`, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
       redirect: 'error',
-      signal,
+      signal: requestSignal,
     });
 
     if (!response.ok) {
@@ -83,10 +86,15 @@ async function requestTmdb(
       throw new TmdbError(getHttpErrorCode(response.status, notFoundCode));
     }
 
-    return await response.json();
+    const data: unknown = await response.json();
+    requestSignal.throwIfAborted();
+    return data;
   } catch (error) {
+    if (signal?.aborted && requestSignal.reason === signal.reason) {
+      signal.throwIfAborted();
+    }
     if (error instanceof TmdbError) throw error;
-    if (signal.aborted) throw new TmdbError('TMDB_TIMEOUT');
+    if (timeout.aborted) throw new TmdbError('TMDB_TIMEOUT');
     if (error instanceof SyntaxError) throw new TmdbError('TMDB_INVALID_RESPONSE');
     throw new TmdbError('TMDB_UNAVAILABLE');
   }
@@ -102,10 +110,11 @@ export async function fetchWeeklyTrendingMovies(): Promise<Record<string, unknow
   return data.results;
 }
 
-export async function fetchMovieDetails(id: number): Promise<Record<string, unknown>> {
+export async function fetchMovieDetails(id: number, signal?: AbortSignal): Promise<Record<string, unknown>> {
   const data = await requestTmdb(
     `/movie/${id}?language=en-US&append_to_response=credits,images,keywords&include_image_language=en,null`,
     'MOVIE_NOT_FOUND',
+    signal,
   );
 
   if (!isRecord(data) || data.id !== id) {
