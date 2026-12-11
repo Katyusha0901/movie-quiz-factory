@@ -75,6 +75,16 @@ Set `GEMINI_API_KEY` in `server/.env` for structured generation. `GEMINI_MODEL` 
 
 The result contains parsed JSON as `unknown` and metadata for the model, token counts when provided, and request duration. Callers validate the application-specific shape. Failures throw a `GeminiError` with a stable code and, when available, an HTTP status or recognized completion reason.
 
+### Quiz generation rules and validation
+
+`server/src/types/quiz.ts` separates the generated response from the application’s quiz and question models. The application models have identifiers, timestamps, draft or ready status, and snapshots of supporting facts and image data for later review.
+
+`buildQuizGenerationPrompt` in `server/src/prompts/quiz-generation.ts` returns the prompt, system instruction, and JSON schema for one batch of five English quizzes. Each quiz has six questions with four options, one correct answer, and at least one text and one visual question. The default mix is two easy, two medium, and two hard questions per quiz. Both the prompt builder and validator accept a different mix of nonnegative integers that total six.
+
+`validateGeneratedQuizzes` in `server/src/services/quiz-validation.ts` accepts an unknown response and the full movie materials. It checks the shape, counts, difficulty mix, normalized uniqueness, and exact fact and image references. An image question must cite at least one fact linked to its image. Success contains a typed response. Failure contains English messages with stable codes and paths to the affected fields.
+
+The prompt addresses factual correctness, semantic uniqueness, thematic fit, distractor quality, and whether answering a visual question requires its image. These checks belong to the editor’s review. A future generation service will use the application model’s `draft` status for batches awaiting review.
+
 ## Checks and builds
 
 | Command | Purpose |
