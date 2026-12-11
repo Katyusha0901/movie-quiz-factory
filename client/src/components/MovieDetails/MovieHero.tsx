@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, Sparkles, Star } from 'lucide-react';
+import { CalendarDays, Clock3, LoaderCircle, Sparkles, Star } from 'lucide-react';
 import type { MovieDetails } from '../../types/movie-details';
 import { SourceLink } from './DetailsContent';
 import { DetailsImage } from './DetailsImage';
@@ -13,7 +13,17 @@ type HeroMovie = Pick<MovieDetails,
   'genres' | 'voteAverage' | 'voteCount' | 'popularity' | 'posterUrl' | 'sourceUrl'
 >;
 
-export function MovieHero({ movie }: { movie: HeroMovie }) {
+interface MovieHeroProps {
+  movie: HeroMovie;
+  isGenerating: boolean;
+  hasQuizzes: boolean;
+  onGenerate: () => void;
+}
+
+export function MovieHero({ movie, isGenerating, hasQuizzes, onGenerate }: MovieHeroProps) {
+  const GenerationIcon = isGenerating ? LoaderCircle : Sparkles;
+  const generationLabel = hasQuizzes ? 'Regenerate Quizzes' : 'Generate Quizzes';
+
   return (
     <header className={styles.hero}>
       <div className={styles.poster}>
@@ -63,10 +73,22 @@ export function MovieHero({ movie }: { movie: HeroMovie }) {
         <div className={styles.actions}>
           <SourceLink href={movie.sourceUrl}>View on TMDB</SourceLink>
           <div className={styles.generation}>
-            <button type="button" disabled aria-describedby="generation-note">
-              <Sparkles size={15} aria-hidden="true" /> Generate quizzes
+            <button
+              type="button"
+              disabled={isGenerating}
+              aria-describedby={isGenerating ? 'generation-note' : undefined}
+              onClick={onGenerate}
+            >
+              <GenerationIcon
+                className={isGenerating ? styles.spinner : undefined}
+                size={15}
+                aria-hidden="true"
+              />
+              {isGenerating ? 'Generating quizzes...' : generationLabel}
             </button>
-            <p id="generation-note">Quiz generation is not available yet.</p>
+            {isGenerating && (
+              <p id="generation-note" role="status">Creating five quizzes based on the movie's verified materials.</p>
+            )}
           </div>
         </div>
       </div>

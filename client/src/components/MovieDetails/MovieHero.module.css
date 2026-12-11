@@ -132,12 +132,28 @@
   gap: var(--space-2);
   min-height: 2.375rem;
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
-  background: var(--color-muted-surface);
-  color: var(--color-muted);
+  background: var(--color-accent);
+  color: var(--color-surface);
   font-size: 0.875rem;
   font-weight: 650;
+  cursor: pointer;
+}
+
+.generation button:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+}
+
+.generation button:disabled {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-surface);
+  color: var(--color-accent);
+  cursor: wait;
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
 }
 
 .skeleton {
@@ -185,6 +201,10 @@
   to { opacity: 0.68; }
 }
 
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 39rem) {
   .hero {
     grid-template-columns: clamp(6rem, 28vw, 9rem) minmax(0, 1fr);
@@ -225,7 +245,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
+  .skeleton,
+  .spinner {
     animation: none;
   }
 }

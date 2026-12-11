@@ -2,6 +2,7 @@ import { ArrowLeft, CircleAlert, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import type { MovieDetailsRequestError } from '../api/movie-details';
+import { GeneratedQuizzes } from '../components/MovieDetails/GeneratedQuizzes';
 import { MovieCredits } from '../components/MovieDetails/MovieCredits';
 import { MovieGallery } from '../components/MovieDetails/MovieGallery';
 import { MovieHero, MovieHeroSkeleton } from '../components/MovieDetails/MovieHero';
@@ -9,6 +10,7 @@ import { MovieKeywords } from '../components/MovieDetails/MovieKeywords';
 import { MovieOverview } from '../components/MovieDetails/MovieOverview';
 import { MovieProduction } from '../components/MovieDetails/MovieProduction';
 import { useMovieDetails } from '../hooks/useMovieDetails';
+import { useQuizGeneration } from '../hooks/useQuizGeneration';
 import type { MovieDetailsResponse } from '../types/movie-details';
 import styles from './MovieDetailsPage.module.css';
 import simpleStyles from './SimplePage.module.css';
@@ -68,6 +70,7 @@ function MovieMaterials({ data }: { data: MovieDetailsResponse }) {
   const [activeTab, setActiveTab] = useState<MovieTab>('Overview');
   const tabButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const { movie, cast, crew, companies, images, keywords } = data;
+  const { result, isGenerating, error, generate } = useQuizGeneration(movie.id);
   const panels = {
     Overview: <MovieOverview movie={movie} />,
     Cast: <MovieCredits kind="cast" people={cast} creditsSourceUrl={movie.creditsSourceUrl} />,
@@ -100,7 +103,20 @@ function MovieMaterials({ data }: { data: MovieDetailsResponse }) {
 
   return (
     <>
-      <MovieHero movie={movie} />
+      <MovieHero movie={movie} isGenerating={isGenerating} hasQuizzes={result !== null} onGenerate={generate} />
+      {error && (
+        <div className={styles.generationError}>
+          <CircleAlert size={20} aria-hidden="true" />
+          <div role="alert">
+            <p><strong>Couldn’t generate quizzes</strong></p>
+            <p>{error}</p>
+          </div>
+          <button type="button" className={styles.retry} onClick={generate}>
+            <RefreshCw size={15} aria-hidden="true" /> Retry
+          </button>
+        </div>
+      )}
+      {result && <GeneratedQuizzes quizzes={result.quizzes} />}
       <div className={styles.tabList} role="tablist" aria-label="Movie materials">
         {tabs.map((tab, index) => (
           <button
